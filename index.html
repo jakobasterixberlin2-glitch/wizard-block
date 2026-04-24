@@ -1,0 +1,368 @@
+html_content = """
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wizard - Digitaler Block</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #bb86fc;
+            --border-color: #333;
+            --row-alt: #1a1a1a;
+            --danger: #cf6679;
+            --success: #03dac6;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; color: var(--accent-color); }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            width: 100%;
+            max-width: 600px;
+            justify-content: space-between;
+        }
+
+        select, button {
+            background-color: var(--card-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+
+        button.reset { color: var(--danger); }
+
+        .table-container {
+            width: 100%;
+            max-width: 600px;
+            overflow-x: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 8px 4px;
+            min-width: 60px;
+        }
+
+        th { background-color: var(--card-bg); font-size: 0.8rem; }
+        
+        .round-col { width: 50px; font-weight: bold; background-color: var(--card-bg); }
+        .info-text { font-size: 0.65rem; display: block; color: #888; font-weight: normal; }
+
+        tr:nth-child(even) td { background-color: var(--row-alt); }
+
+        .cell {
+            cursor: pointer;
+            height: 45px;
+            position: relative;
+        }
+
+        .prediction-small {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 0.7rem;
+            color: var(--accent-color);
+        }
+
+        .score-total {
+            font-weight: bold;
+            font-size: 1.1rem;
+            line-height: 45px;
+        }
+
+        .empty-hint { color: #444; font-size: 0.7rem; line-height: 45px; }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .modal {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 300px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+
+        .modal input {
+            width: 60px;
+            padding: 10px;
+            font-size: 1.2rem;
+            text-align: center;
+            margin: 15px 0;
+            background: #000;
+            border: 1px solid var(--accent-color);
+            color: white;
+        }
+
+        .modal-buttons { display: flex; justify-content: space-around; }
+        
+        .name-input {
+            background: transparent;
+            border: none;
+            color: var(--accent-color);
+            text-align: center;
+            width: 100%;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Wizard Block</h1>
+        <button class="reset" onclick="confirmReset()">Neues Spiel</button>
+    </header>
+
+    <div class="controls">
+        <div>
+            <label>Spieler: </label>
+            <select id="playerCount" onchange="changePlayerCount(this.value)">
+                <option value="3">3 Spieler</option>
+                <option value="4" selected>4 Spieler</option>
+                <option value="5">5 Spieler</option>
+                <option value="6">6 Spieler</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <table id="scoreTable">
+            <thead>
+                <tr id="headerRow">
+                    </tr>
+            </thead>
+            <tbody id="tableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal">
+            <h3 id="modalTitle">Ansage</h3>
+            <p id="modalSubtext"></p>
+            <input type="number" id="modalInput" pattern="[0-9]*" inputmode="numeric">
+            <div class="modal-buttons">
+                <button onclick="closeModal()">Abbrechen</button>
+                <button onclick="saveModalValue()" style="background: var(--accent-color); color: black;">Speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            playerCount: 4,
+            playerNames: ["Spieler 1", "Spieler 2", "Spieler 3", "Spieler 4", "Spieler 5", "Spieler 6"],
+            data: {} // Key: "playerIdx-roundIdx", Value: { pred: null, actual: null, total: 0 }
+        };
+
+        const roundCounts = { 3: 20, 4: 15, 5: 12, 6: 10 };
+        let activeCell = { p: null, r: null };
+
+        function init() {
+            const saved = localStorage.getItem('wizard_state');
+            if (saved) {
+                state = JSON.parse(saved);
+                document.getElementById('playerCount').value = state.playerCount;
+            }
+            render();
+        }
+
+        function save() {
+            localStorage.setItem('wizard_state', JSON.stringify(state));
+        }
+
+        function changePlayerCount(val) {
+            state.playerCount = parseInt(val);
+            render();
+            save();
+        }
+
+        function confirmReset() {
+            if (confirm("Wirklich alle Daten löschen und ein neues Spiel starten?")) {
+                state.data = {};
+                render();
+                save();
+            }
+        }
+
+        function updateName(idx, val) {
+            state.playerNames[idx] = val;
+            save();
+        }
+
+        function render() {
+            const headerRow = document.getElementById('headerRow');
+            const tableBody = document.getElementById('tableBody');
+            const rounds = roundCounts[state.playerCount];
+
+            // Render Header
+            headerRow.innerHTML = '<th class="round-col">Runde</th>';
+            for (let i = 0; i < state.playerCount; i++) {
+                headerRow.innerHTML += `<th><input class="name-input" value="${state.playerNames[i]}" onchange="updateName(${i}, this.value)"></th>`;
+            }
+
+            // Render Rows
+            tableBody.innerHTML = '';
+            for (let r = 1; r <= rounds; r++) {
+                let rowHtml = `<tr><td class="round-col">${r} <span class="info-text" id="info-${r}"></span></td>`;
+                
+                let roundPredictionSum = 0;
+                let predictionCount = 0;
+
+                for (let p = 0; p < state.playerCount; p++) {
+                    const cellData = state.data[`${p}-${r}`] || { pred: null, actual: null, total: 0 };
+                    if (cellData.pred !== null) {
+                        roundPredictionSum += parseInt(cellData.pred);
+                        predictionCount++;
+                    }
+
+                    let cellContent = '';
+                    if (cellData.pred === null) {
+                        cellContent = '<span class="empty-hint">Tippen</span>';
+                    } else if (cellData.actual === null) {
+                        cellContent = `<span class="prediction-small">${cellData.pred}</span><span class="empty-hint">?</span>`;
+                    } else {
+                        cellContent = `<span class="prediction-small">${cellData.pred}</span><span class="score-total">${cellData.total}</span>`;
+                    }
+
+                    rowHtml += `<td class="cell" onclick="handleCellClick(${p}, ${r})">${cellContent}</td>`;
+                }
+                rowHtml += '</tr>';
+                tableBody.innerHTML += rowHtml;
+
+                // Update Info Tracker
+                const infoSpan = document.getElementById(`info-${r}`);
+                if (infoSpan) {
+                    infoSpan.innerText = predictionCount > 0 ? `Ansagen: ${roundPredictionSum}/${r}` : `Karten: ${r}`;
+                }
+            }
+        }
+
+        function handleCellClick(p, r) {
+            activeCell = { p, r };
+            const cellData = state.data[`${p}-${r}`] || { pred: null, actual: null, total: 0 };
+            
+            const overlay = document.getElementById('modalOverlay');
+            const title = document.getElementById('modalTitle');
+            const subtext = document.getElementById('modalSubtext');
+            const input = document.getElementById('modalInput');
+
+            overlay.style.display = 'flex';
+            input.value = '';
+            input.focus();
+
+            if (cellData.pred === null) {
+                title.innerText = "Ansage eintragen";
+                subtext.innerText = `${state.playerNames[p]} (Runde ${r})`;
+            } else {
+                title.innerText = "Ergebnis eintragen";
+                subtext.innerText = `${state.playerNames[p]} (Runde ${r}) - Ansage war ${cellData.pred}`;
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').style.display = 'none';
+        }
+
+        function saveModalValue() {
+            const val = document.getElementById('modalInput').value;
+            if (val === "") return;
+
+            const { p, r } = activeCell;
+            const key = `${p}-${r}`;
+            if (!state.data[key]) state.data[key] = { pred: null, actual: null, total: 0 };
+
+            if (state.data[key].pred === null) {
+                state.data[key].pred = parseInt(val);
+            } else {
+                state.data[key].actual = parseInt(val);
+                calculateScoresForPlayer(p);
+            }
+
+            closeModal();
+            render();
+            save();
+        }
+
+        function calculateScoresForPlayer(p) {
+            let runningTotal = 0;
+            const rounds = roundCounts[state.playerCount];
+            for (let r = 1; r <= rounds; r++) {
+                const key = `${p}-${r}`;
+                const d = state.data[key];
+                if (d && d.pred !== null && d.actual !== null) {
+                    let roundPoints = 0;
+                    if (d.pred === d.actual) {
+                        roundPoints = 20 + (d.actual * 10);
+                    } else {
+                        roundPoints = -10 * Math.abs(d.pred - d.actual);
+                    }
+                    runningTotal += roundPoints;
+                    d.total = runningTotal;
+                } else if (d) {
+                    // Reset total if later rounds aren't finished yet
+                    d.total = runningTotal; 
+                }
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
+"""
+
+import os
+
+file_name = "wizard_digitaler_block.html"
+with open(file_name, "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print(f"File {file_name} created.")
